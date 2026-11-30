@@ -174,7 +174,7 @@ body{font-family:'Inter',sans-serif}
 <div class="text-center mb-10">
 <h2 class="text-xs font-extrabold uppercase tracking-widest text-red-600 mb-1">Directory</h2>
 <h3 class="text-2xl sm:text-3xl font-black text-slate-900">Available Donors in Jhenaidah</h3>
-<p class="text-slate-500 text-xs sm:text-sm mt-1">Tap on any donor's name to view their complete donation history timeline.</p>
+<p class="text-slate-500 text-xs sm:text-sm mt-1">Sorted from latest to oldest. Tap on any donor's name to view their complete donation history timeline.</p>
 </div>
 <div class="bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs mb-8 grid grid-cols-1 md:grid-cols-3 gap-3.5">
 <select id="filter-group" onchange="filterDonors()" class="border border-slate-200 rounded-xl p-3 text-xs font-semibold bg-slate-50/50 focus:outline-hidden focus:border-red-500"><option value="ALL">All Groups</option><option value="A+">A+</option><option value="A-">A-</option><option value="B+">B+</option><option value="B-">B-</option><option value="O+">O+</option><option value="O-">O-</option><option value="AB+">AB+</option><option value="AB-">AB-</option></select>
@@ -516,7 +516,7 @@ body{font-family:'Inter',sans-serif}
 </div>
 </div>
 <div class="space-y-2">
-<h5 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">👥 Registered Donors</h5>
+<h5 class="font-bold text-slate-900 text-sm flex items-center gap-1.5">👥 Registered Donors (Latest to Oldest)</h5>
 <div class="border border-slate-200 rounded-2xl overflow-hidden max-h-48 overflow-y-auto">
 <table class="w-full text-left">
 <thead class="bg-slate-100 text-slate-600 sticky top-0"><tr><th class="p-3">Name</th><th class="p-3">Phone</th><th class="p-3 text-right">Action</th></tr></thead>
@@ -573,6 +573,38 @@ lucide.createIcons();
 }
 function closeModal(id){document.getElementById(id).classList.add('hidden');}
 function toggleMobileMenu(){document.getElementById('mobile-menu').classList.toggle('hidden');}
+
+function parseTimestamp(val){
+if(!val)return 0;
+if(val.toDate){
+const d=val.toDate();
+return isNaN(d.getTime())?0:d.getTime();
+}
+if(val==="Recently"||val==="N/A")return 0;
+const d=new Date(val);
+return isNaN(d.getTime())?0:d.getTime();
+}
+
+function getLatestDonorDateMs(donor){
+const donorHistory=donationHistoryList.filter(h=>(donor.phone&&h.phone===donor.phone)||(h.donorName&&donor.name&&h.donorName.toLowerCase()===donor.name.toLowerCase()));
+let latestMs=0;
+donorHistory.forEach(h=>{
+const ms=parseTimestamp(h.date||h.createdAt);
+if(ms>latestMs)latestMs=ms;
+});
+const lastDonatedMs=parseTimestamp(donor.lastDonated);
+if(lastDonatedMs>latestMs)latestMs=lastDonatedMs;
+if(latestMs>0)return latestMs;
+return parseTimestamp(donor.createdAt);
+}
+
+function sortDonorsLatestToOldest(items){
+return [...items].sort((a,b)=>{
+const diff=getLatestDonorDateMs(b)-getLatestDonorDateMs(a);
+if(diff!==0)return diff;
+return parseTimestamp(b.createdAt)-parseTimestamp(a.createdAt);
+});
+}
 
 function addRegHistoryRow(){
 const container=document.getElementById('reg-history-container');
@@ -632,7 +664,7 @@ cnt.innerText = total;
 function initRealtimeListeners(){
 window.onSnapshot(window.collection(window.db,"donors"),(snap)=>{
 donorsList=[];snap.forEach(d=>donorsList.push({id:d.id,...d.data()}));
-renderDonors(donorsList);renderAdminTable();
+filterDonors();renderAdminTable();
 const cnt=document.getElementById('stat-donors-count');if(cnt)cnt.innerText=donorsList.length;
 updateDonationsCount();
 });
@@ -658,7 +690,8 @@ donationHistoryList=[];
 snap.forEach(d=>donationHistoryList.push({id:d.id,...d.data()}));
 
 updateDonationsCount();
-renderDonors(donorsList);
+filterDonors();
+renderAdminTable();
 renderArchive(donationHistoryList);
 });
 }
@@ -704,8 +737,14 @@ donations:[]
 grouped[key].donations.push(item);
 });
 
-Object.values(grouped).forEach(person=>{
-person.donations.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+const sortedPeople=Object.values(grouped).sort((a,b)=>{
+const aDate=a.donations.length?parseTimestamp(a.donations.slice().sort((x,y)=>parseTimestamp(y.date||y.createdAt)-parseTimestamp(x.date||x.createdAt))[0].date):0;
+const bDate=b.donations.length?parseTimestamp(b.donations.slice().sort((x,y)=>parseTimestamp(y.date||y.createdAt)-parseTimestamp(x.date||x.createdAt))[0].date):0;
+return bDate-aDate;
+});
+
+sortedPeople.forEach(person=>{
+person.donations.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 const latestDate=person.donations[0]?.date||'Recent';
 
 const card=document.createElement('div');
@@ -764,11 +803,12 @@ if(messagesList.length)showToast(`💬 ${messagesList[reviewIndex].name}: "${mes
 
 function renderDonors(items){
 const c=document.getElementById('donor-grid');if(!c)return;c.innerHTML='';
+const sortedItems=sortDonorsLatestToOldest(items);
 const now=new Date();
 
-items.forEach(d=>{
+sortedItems.forEach(d=>{
 const donorHistory = donationHistoryList.filter(h => (d.phone && h.phone === d.phone) || (h.donorName && h.donorName.toLowerCase() === d.name.toLowerCase()));
-donorHistory.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+donorHistory.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 const latestDonationDate = donorHistory.length > 0 ? donorHistory[0].date : d.lastDonated;
 
 const status=calculateEligibilityStatus(latestDonationDate);
@@ -840,7 +880,7 @@ let historyRecords = [];
 snap.forEach(d => {
 historyRecords.push({ id: d.id, ...d.data() });
 });
-historyRecords.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+historyRecords.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 
 historyRecords.forEach(data => {
 const item = document.createElement('div');
@@ -912,7 +952,7 @@ historyEntries.push({date:hDate,location:hLoc,patient:hPat});
 });
 
 if(historyEntries.length>0){
-historyEntries.sort((a,b)=>new Date(b.date)-new Date(a.date));
+historyEntries.sort((a,b)=>parseTimestamp(b.date)-parseTimestamp(a.date));
 lastDonated=historyEntries[0].date;
 }
 
@@ -988,7 +1028,7 @@ let historyRecords=[];
 snap.forEach(d=>{
 historyRecords.push({id:d.id,...d.data()});
 });
-historyRecords.sort((a,b)=>new Date(b.date||0)-new Date(a.date||0));
+historyRecords.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 
 historyRecords.forEach(data=>{
 const item=document.createElement('div');
@@ -1115,7 +1155,8 @@ closeModal('admin-modal');
 
 function renderAdminTable(){
 const t=document.getElementById('admin-donor-table');if(!t)return;t.innerHTML='';
-donorsList.forEach(d=>{
+const sortedDonors=sortDonorsLatestToOldest(donorsList);
+sortedDonors.forEach(d=>{
 t.innerHTML+=`<tr class="border-b border-slate-100 hover:bg-slate-50"><td class="p-3 font-bold text-slate-800">${d.name}</td><td class="p-3 text-slate-600">${d.phone}</td><td class="p-3 text-right"><button onclick="deleteDonor('${d.id}')" class="text-red-600 font-bold hover:underline">Delete</button></td></tr>`;
 });
 }
