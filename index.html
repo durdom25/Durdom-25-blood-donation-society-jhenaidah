@@ -473,9 +473,15 @@ body{font-family:'Inter',sans-serif}
 <label class="block text-xs font-semibold text-slate-500 mb-1">Number of Bags</label>
 <input type="number" id="em-bags" min="1" max="10" value="1" required class="w-full border border-slate-200 rounded-xl p-3 text-xs font-medium bg-slate-50/50 focus:outline-hidden focus:border-red-500">
 </div>
+<div class="grid grid-cols-2 gap-3">
+<div>
+<label class="block text-xs font-semibold text-slate-500 mb-1">Date Needed</label>
+<input type="date" id="em-donating-date" required class="w-full border border-slate-200 rounded-xl p-3 text-xs font-medium bg-slate-50/50 focus:outline-hidden focus:border-red-500">
+</div>
 <div>
 <label class="block text-xs font-semibold text-slate-500 mb-1">Time Needed</label>
-<input type="text" id="em-donating-time" required placeholder="e.g. Today 4 PM / ASAP" class="w-full border border-slate-200 rounded-xl p-3 text-xs font-medium bg-slate-50/50 focus:outline-hidden focus:border-red-500">
+<input type="text" id="em-donating-time" required placeholder="e.g. 4 PM / ASAP" class="w-full border border-slate-200 rounded-xl p-3 text-xs font-medium bg-slate-50/50 focus:outline-hidden focus:border-red-500">
+</div>
 </div>
 <div>
 <label class="block text-xs font-semibold text-slate-500 mb-1">Hospital / Location</label>
@@ -806,6 +812,13 @@ c.appendChild(card);
 });
 }
 
+function formatEmergencyDateTime(req){
+const dateVal=req.donatingDate||'';
+const timeVal=req.donatingTime||req.urgencyTime||'';
+if(dateVal&&timeVal)return `${dateVal} • ${timeVal}`;
+return dateVal||timeVal||'ASAP';
+}
+
 function renderCurrentEmergencySlide(){
 if(!emergencyRequests.length)return;
 const req=emergencyRequests[emergencyIndex]||emergencyRequests[0];
@@ -829,7 +842,7 @@ document.getElementById('dt-group-badge').innerText=req.group||'Blood';
 document.getElementById('dt-patient-name').innerText=req.patient||'Patient';
 document.getElementById('dt-bags').innerText=`${req.bags||1} Bag(s)`;
 document.getElementById('dt-location').innerText=req.location||'Jhenaidah';
-document.getElementById('dt-time').innerText=req.donatingTime||'ASAP';
+document.getElementById('dt-time').innerText=formatEmergencyDateTime(req);
 document.getElementById('dt-phone').innerText=req.phone||'-';
 document.getElementById('dt-call-btn').href=`tel:${req.phone}`;
 openModal('details-modal');
@@ -1164,11 +1177,14 @@ closeModal('donor-edit-modal');showToast("Profile updated!");
 
 async function handleEmergencySubmit(e){
 e.preventDefault();
+const donatingDate=document.getElementById('em-donating-date').value;
+const donatingTime=document.getElementById('em-donating-time').value;
 await window.addDoc(window.collection(window.db,"emergencies"),{
 patient:document.getElementById('em-patient').value,
 group:document.getElementById('em-group').value,
 bags:document.getElementById('em-bags').value,
-donatingTime:document.getElementById('em-donating-time').value,
+donatingDate,
+donatingTime,
 location:document.getElementById('em-location').value,
 phone:document.getElementById('em-phone').value,
 createdAt:new Date()
