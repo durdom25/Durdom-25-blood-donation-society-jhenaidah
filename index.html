@@ -682,7 +682,7 @@ cnt.innerText = total;
 function initRealtimeListeners(){
 window.onSnapshot(window.collection(window.db,"donors"),(snap)=>{
 donorsList=[];snap.forEach(d=>donorsList.push({id:d.id,...d.data()}));
-filterDonors();renderAdminTable();
+filterDonors();renderAdminTable();renderArchive(donationHistoryList);
 const cnt=document.getElementById('stat-donors-count');if(cnt)cnt.innerText=donorsList.length;
 updateDonationsCount();
 });
@@ -737,13 +737,30 @@ receiveContainer.innerHTML=data.receive.map(r=>`<span class="px-3 py-1 bg-red-50
 
 function renderArchive(items){
 const c=document.getElementById('archive-grid');if(!c)return;c.innerHTML='';
-if(items.length===0){
+
+const combinedItems=[...items];
+donorsList.forEach(d=>{
+if(d.lastDonated && d.lastDonated !== "Recently" && d.lastDonated !== "N/A"){
+const hasHistory = items.some(h => (d.phone && h.phone === d.phone) || (h.donorName && d.name && h.donorName.toLowerCase() === d.name.toLowerCase()));
+if(!hasHistory){
+combinedItems.push({
+donorName:d.name,
+phone:d.phone||'',
+date:d.lastDonated,
+location:'Location not specified',
+createdAt:d.createdAt
+});
+}
+}
+});
+
+if(combinedItems.length===0){
 c.innerHTML=`<div class="text-center text-xs text-slate-400 col-span-full py-8">No archive records yet.</div>`;
 return;
 }
 
 const grouped={};
-items.forEach(item=>{
+combinedItems.forEach(item=>{
 const key=item.phone||item.donorName||'Anonymous';
 if(!grouped[key]){
 grouped[key]={
@@ -886,15 +903,28 @@ snap = await window.getDocs(q);
 
 listEl.innerHTML = '';
 
-if(snap.empty){
-listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">No donation history recorded yet.</div>';
-return;
-}
-
 let historyRecords = [];
 snap.forEach(d => {
 historyRecords.push({ id: d.id, ...d.data() });
 });
+
+if(historyRecords.length===0){
+const donorMatch = donorsList.find(d => (phone && d.phone === phone) || (d.name && d.name.toLowerCase() === name.toLowerCase()));
+if(donorMatch && donorMatch.lastDonated && donorMatch.lastDonated !== "Recently" && donorMatch.lastDonated !== "N/A"){
+historyRecords.push({
+id: 'profile-last-donated',
+date: donorMatch.lastDonated,
+location: 'Location not specified',
+patient: ''
+});
+}
+}
+
+if(historyRecords.length===0){
+listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-4">No donation history recorded yet.</div>';
+return;
+}
+
 historyRecords.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 
 historyRecords.forEach(data => {
@@ -902,7 +932,7 @@ const item = document.createElement('div');
 item.className = "bg-slate-50 p-3.5 rounded-2xl border border-slate-200 text-xs flex justify-between items-center shadow-2xs";
 item.innerHTML = `
 <div>
-<div class="font-bold text-slate-800">📍 ${data.location||'Jhenaidah'}</div>
+<div class="font-bold text-slate-800">📍 ${data.location||'Location not specified'}</div>
 <div class="text-[11px] text-slate-500">${data.patient?`For: ${data.patient}`:''}</div>
 </div>
 <div class="text-right font-extrabold text-red-600">
@@ -1050,7 +1080,7 @@ const item=document.createElement('div');
 item.className="bg-white p-3.5 rounded-2xl border border-slate-200 text-xs flex justify-between items-center shadow-2xs";
 item.innerHTML=`
 <div>
-<div class="font-bold text-slate-800">📍 ${data.location||'Jhenaidah'}</div>
+<div class="font-bold text-slate-800">📍 ${data.location||'Location not specified'}</div>
 <div class="text-[11px] text-slate-500">${data.patient?`For: ${data.patient}`:''}</div>
 </div>
 <div class="text-right">
