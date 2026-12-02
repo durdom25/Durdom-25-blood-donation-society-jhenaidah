@@ -13,7 +13,7 @@ OneSignalDeferred.push(async function(OneSignal){
 await OneSignal.init({
 appId:"146bed3f-74b3-4e2f-925c-29676f67737d",
 serviceWorkerParam:{scope:"/Durdom-25-bl/"},
-serviceWorkerPath:"Durdom-25-bl/OneSignalSDKWorker.js"
+serviceWorkerPath:"/Durdom-25-bl/OneSignalSDKWorker.js"
 });
 if(OneSignal.User.PushSubscription.optedIn){
 updateAlertsButtonState(true);
@@ -696,7 +696,7 @@ let total=donationHistoryList.length;
 
 donorsList.forEach(d=>{
 if(d.lastDonated && d.lastDonated !== "Recently" && d.lastDonated !== "N/A"){
-const hasHistory = donationHistoryList.some(h => (d.phone && h.phone === d.phone) || (h.donorName && h.donorName.toLowerCase() === d.name.toLowerCase()));
+const hasHistory = donationHistoryList.some(h => (d.phone && h.phone === d.phone) || (h.donorName && d.name && h.donorName.toLowerCase() === d.name.toLowerCase()));
 if(!hasHistory){
 total += 1;
 }
