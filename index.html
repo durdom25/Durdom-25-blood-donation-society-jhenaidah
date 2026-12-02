@@ -47,7 +47,7 @@ body{font-family:'Inter',sans-serif}
 <span class="text-white font-medium">Shuvo:</span><a href="tel:+8801342307405" class="text-red-400 font-bold hover:underline">01342307405</a>
 </div>
 <div class="flex items-center space-x-4 text-slate-400 text-[11px]">
-<button onclick="requestNotificationPermission()" class="bg-red-600 hover:bg-red-700 text-white font-bold px-2.5 py-1 rounded-md flex items-center gap-1 shadow-sm transition"><i data-lucide="bell" class="w-3 h-3"></i> Alerts</button>
+<button id="alerts-btn" onclick="requestNotificationPermission()" class="bg-red-600 hover:bg-red-700 text-white font-bold px-2.5 py-1 rounded-md flex items-center gap-1 shadow-sm transition"><i data-lucide="bell" class="w-3 h-3"></i> Alerts</button>
 <span class="flex items-center gap-1"><i data-lucide="map-pin" class="w-3 h-3 text-red-500"></i> Jhenaidah</span>
 <button onclick="openModal('admin-modal')" class="text-slate-300 font-semibold hover:text-white flex items-center gap-1 transition"><i data-lucide="lock" class="w-3 h-3 text-red-400"></i> Admin</button>
 </div>
@@ -549,6 +549,7 @@ body{font-family:'Inter',sans-serif}
 
 <script>
 let donorsList=[],emergencyRequests=[],messagesList=[],donationHistoryList=[],emergencyIndex=0,reviewIndex=0,currentLoggedInDonor=null;
+let isInitialEmergenciesLoad=true,knownEmergencyIds=new Set();
 
 const compatibilityData = {
     'A+': { give: ['A+', 'AB+'], receive: ['A+', 'A-', 'O+', 'O-'], desc: 'Common blood group in Jhenaidah.' },
@@ -664,6 +665,7 @@ container.appendChild(row);
 window.addEventListener('firebase-ready',()=>{
 initRealtimeListeners();
 showCompatibility('A+');
+updateAlertsButtonState();
 lucide.createIcons();
 });
 
@@ -685,6 +687,32 @@ total += 1;
 cnt.innerText = total;
 }
 
+function sendEmergencyBrowserNotification(req){
+const title=`🚨 Emergency ${req.group||'Blood'} Needed (${req.bags||1} Bag)`;
+const dateTimeStr=formatEmergencyDateTime(req);
+const body=`Patient: ${req.patient||'Patient'} at ${req.location||'Jhenaidah'} (${dateTimeStr}). Call: ${req.phone||''}`;
+
+showToast(title);
+
+if("Notification" in window && Notification.permission==="granted"){
+try{
+const n=new Notification(title,{
+body,
+tag:`em-${req.id||Date.now()}`
+});
+n.onclick=()=>{
+window.focus();
+const idx=emergencyRequests.findIndex(e=>e.id===req.id);
+if(idx!==-1)emergencyIndex=idx;
+showEmergencyDetailsModal();
+n.close();
+};
+}catch(err){
+console.error("Browser notification error:",err);
+}
+}
+}
+
 function initRealtimeListeners(){
 window.onSnapshot(window.collection(window.db,"donors"),(snap)=>{
 donorsList=[];snap.forEach(d=>donorsList.push({id:d.id,...d.data()}));
@@ -694,10 +722,32 @@ updateDonationsCount();
 });
 
 window.onSnapshot(window.collection(window.db,"emergencies"),(snap)=>{
-emergencyRequests=[];snap.forEach(d=>emergencyRequests.push({id:d.id,...d.data()}));
+const incoming=[];
+snap.forEach(d=>incoming.push({id:d.id,...d.data()}));
+
+if(isInitialEmergenciesLoad){
+incoming.forEach(req=>knownEmergencyIds.add(req.id));
+isInitialEmergenciesLoad=false;
+}else{
+incoming.forEach(req=>{
+if(!knownEmergencyIds.has(req.id)){
+knownEmergencyIds.add(req.id);
+sendEmergencyBrowserNotification(req);
+}
+});
+}
+
+emergencyRequests=incoming;
 const ticker=document.getElementById('emergency-broadcast-ticker');
-if(emergencyRequests.length>0){ticker.classList.remove('hidden');renderCurrentEmergencySlide();}
-else{ticker.classList.add('hidden');}
+const countBadge=document.getElementById('em-count-badge');
+if(emergencyRequests.length>0){
+ticker.classList.remove('hidden');
+if(emergencyIndex>=emergencyRequests.length)emergencyIndex=0;
+if(countBadge)countBadge.innerText=`${emergencyIndex+1}/${emergencyRequests.length}`;
+renderCurrentEmergencySlide();
+}else{
+ticker.classList.add('hidden');
+}
 renderAdminEmergencyTable();
 });
 
@@ -1257,7 +1307,40 @@ const t=document.getElementById('toast');
 document.getElementById('toast-text').innerText=m;
 t.classList.remove('hidden');setTimeout(()=>t.classList.add('hidden'),3000);
 }
-function requestNotificationPermission(){Notification.requestPermission();}
+
+function updateAlertsButtonState(){
+const btn=document.getElementById('alerts-btn');
+if(!btn||!("Notification" in window))return;
+if(Notification.permission==="granted"){
+btn.classList.remove('bg-red-600','hover:bg-red-700');
+btn.classList.add('bg-emerald-600','hover:bg-emerald-700');
+btn.innerHTML=`<i data-lucide="bell-ring" class="w-3 h-3"></i> Alerts On`;
+lucide.createIcons();
+}
+}
+
+async function requestNotificationPermission(){
+if(!("Notification" in window)){
+showToast("Notifications are not supported in this browser.");
+return;
+}
+if(Notification.permission==="granted"){
+updateAlertsButtonState();
+showToast("Emergency alerts are already enabled!");
+return;
+}
+if(Notification.permission==="denied"){
+showToast("Notifications are blocked. Enable them in your browser site settings.");
+return;
+}
+const permission=await Notification.requestPermission();
+if(permission==="granted"){
+updateAlertsButtonState();
+showToast("Emergency alerts enabled! You will be notified of new requests.");
+}else{
+showToast("Notification permission was not granted.");
+}
+}
 </script>
 </body>
 </html>
