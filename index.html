@@ -236,7 +236,7 @@ body{font-family:'Inter',sans-serif}
 <div class="text-center mb-10">
 <h2 class="text-xs font-extrabold uppercase tracking-widest text-red-600 mb-1">Wall of Honor</h2>
 <h3 class="text-2xl sm:text-3xl font-black text-slate-900">Donor Archive & Successful Donations</h3>
-<p class="text-slate-500 text-xs sm:text-sm mt-1">Honoring the life-saving voluntary blood donors of Jhenaidah.</p>
+<p class="text-slate-500 text-xs sm:text-sm mt-1">Honoring the life-saving voluntary blood donors of Jhenaidah, sorted from most donations to fewest.</p>
 </div>
 <div id="archive-grid" class="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
 <div class="text-center text-xs text-slate-400 col-span-full py-8">Loading donor archive...</div>
@@ -773,6 +773,9 @@ grouped[key].donations.push(item);
 });
 
 const sortedPeople=Object.values(grouped).sort((a,b)=>{
+if(b.donations.length!==a.donations.length){
+return b.donations.length-a.donations.length;
+}
 const aDate=a.donations.length?parseTimestamp(a.donations.slice().sort((x,y)=>parseTimestamp(y.date||y.createdAt)-parseTimestamp(x.date||x.createdAt))[0].date):0;
 const bDate=b.donations.length?parseTimestamp(b.donations.slice().sort((x,y)=>parseTimestamp(y.date||y.createdAt)-parseTimestamp(x.date||x.createdAt))[0].date):0;
 return bDate-aDate;
