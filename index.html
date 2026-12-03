@@ -847,13 +847,18 @@ return;
 
 const grouped={};
 combinedItems.forEach(item=>{
-const key=item.phone||item.donorName||'Anonymous';
+const key=item.phone?item.phone.trim():(item.donorName||'Anonymous');
+const liveDonor=item.phone?donorsList.find(d=>d.phone&&d.phone.trim()===item.phone.trim()):null;
+const currentName=liveDonor?liveDonor.name:(item.donorName||'Anonymous Donor');
+
 if(!grouped[key]){
 grouped[key]={
-name:item.donorName||'Anonymous Donor',
+name:currentName,
 phone:item.phone||'',
 donations:[]
 };
+}else if(liveDonor){
+grouped[key].name=liveDonor.name;
 }
 grouped[key].donations.push(item);
 });
@@ -979,9 +984,13 @@ c.appendChild(el);
 
 async function openPublicDonorHistory(encodedName, phone, group){
 const name = decodeURIComponent(encodedName);
-document.getElementById('pdh-donor-name').innerText = name;
+const liveDonor = phone ? donorsList.find(d => d.phone && d.phone.trim() === phone.trim()) : null;
+const displayName = liveDonor ? liveDonor.name : name;
+const displayGroup = liveDonor ? liveDonor.group : (group || 'Donor');
+
+document.getElementById('pdh-donor-name').innerText = displayName;
 document.getElementById('pdh-donor-phone').innerText = phone ? `Phone: ${phone}` : '';
-document.getElementById('pdh-group-badge').innerText = group || 'Donor';
+document.getElementById('pdh-group-badge').innerText = displayGroup;
 openModal('public-donor-history-modal');
 
 const listEl = document.getElementById('pdh-history-list');
@@ -1005,7 +1014,7 @@ historyRecords.push({ id: d.id, ...d.data() });
 });
 
 if(historyRecords.length===0){
-const donorMatch = donorsList.find(d => (phone && d.phone === phone) || (d.name && d.name.toLowerCase() === name.toLowerCase()));
+const donorMatch = donorsList.find(d => (phone && d.phone === phone) || (d.name && d.name.toLowerCase() === displayName.toLowerCase()));
 if(donorMatch && donorMatch.lastDonated && donorMatch.lastDonated !== "Recently" && donorMatch.lastDonated !== "N/A"){
 historyRecords.push({
 id: 'profile-last-donated',
@@ -1246,13 +1255,28 @@ openModal('donor-edit-modal');
 async function handleDonorUpdate(e){
 e.preventDefault();
 const id=document.getElementById('edit-donor-id').value;
+const newName=document.getElementById('edit-name').value.trim();
+const donorObj=donorsList.find(d=>d.id===id);
+
 await window.updateDoc(window.doc(window.db,"donors",id),{
-name:document.getElementById('edit-name').value,
+name:newName,
 group:document.getElementById('edit-group').value,
 area:document.getElementById('edit-area').value,
 lastDonated:document.getElementById('edit-last-date').value||"Recently"
 });
-closeModal('donor-edit-modal');showToast("Profile updated!");
+
+if(donorObj&&donorObj.phone){
+const q=window.query(window.collection(window.db,"donation_history"),window.where("phone","==",donorObj.phone.trim()));
+const snap=await window.getDocs(q);
+const updates=[];
+snap.forEach(d=>{
+updates.push(window.updateDoc(window.doc(window.db,"donation_history",d.id),{donorName:newName}));
+});
+await Promise.all(updates);
+}
+
+closeModal('donor-edit-modal');
+showToast("Profile updated!");
 }
 
 async function handleEmergencySubmit(e){
