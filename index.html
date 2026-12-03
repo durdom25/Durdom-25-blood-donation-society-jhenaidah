@@ -581,6 +581,10 @@ const compatibilityData = {
     'AB-': { give: ['AB+', 'AB-'], receive: ['AB-', 'A-', 'B-', 'O-'], desc: 'Rare blood group.' }
 };
 
+function normalizePhone(p){
+return (p||'').replace(/\D/g,'');
+}
+
 function openModal(id, prefillPhone=''){
 if(id==='donor-modal'){
 document.getElementById('reg-history-container').innerHTML='';
@@ -612,7 +616,12 @@ return isNaN(d.getTime())?0:d.getTime();
 }
 
 function getLatestDonationDateForDonor(donor){
-const donorHistory=donationHistoryList.filter(h=>(donor.phone&&h.phone===donor.phone)||(h.donorName&&donor.name&&h.donorName.toLowerCase()===donor.name.toLowerCase()));
+const dPhone=normalizePhone(donor.phone);
+const donorHistory=donationHistoryList.filter(h=>{
+const hPhone=normalizePhone(h.phone);
+if(dPhone&&hPhone)return dPhone===hPhone;
+return !dPhone&&!hPhone&&h.donorName&&donor.name&&h.donorName.toLowerCase()===donor.name.toLowerCase();
+});
 donorHistory.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 return donorHistory.length>0?donorHistory[0].date:donor.lastDonated;
 }
@@ -696,7 +705,12 @@ let total=donationHistoryList.length;
 
 donorsList.forEach(d=>{
 if(d.lastDonated && d.lastDonated !== "Recently" && d.lastDonated !== "N/A"){
-const hasHistory = donationHistoryList.some(h => (d.phone && h.phone === d.phone) || (h.donorName && d.name && h.donorName.toLowerCase() === d.name.toLowerCase()));
+const dPhone=normalizePhone(d.phone);
+const hasHistory = donationHistoryList.some(h=>{
+const hPhone=normalizePhone(h.phone);
+if(dPhone&&hPhone)return dPhone===hPhone;
+return !dPhone&&!hPhone&&h.donorName&&d.name&&h.donorName.toLowerCase()===d.name.toLowerCase();
+});
 if(!hasHistory){
 total += 1;
 }
@@ -827,7 +841,12 @@ const c=document.getElementById('archive-grid');if(!c)return;c.innerHTML='';
 const combinedItems=[...items];
 donorsList.forEach(d=>{
 if(d.lastDonated && d.lastDonated !== "Recently" && d.lastDonated !== "N/A"){
-const hasHistory = items.some(h => (d.phone && h.phone === d.phone) || (h.donorName && d.name && h.donorName.toLowerCase() === d.name.toLowerCase()));
+const dPhone=normalizePhone(d.phone);
+const hasHistory = items.some(h=>{
+const hPhone=normalizePhone(h.phone);
+if(dPhone&&hPhone)return dPhone===hPhone;
+return !dPhone&&!hPhone&&h.donorName&&d.name&&h.donorName.toLowerCase()===d.name.toLowerCase();
+});
 if(!hasHistory){
 combinedItems.push({
 donorName:d.name,
@@ -846,9 +865,10 @@ return;
 }
 
 const grouped={};
-combinedItems.forEach(item=>{
-const key=item.phone?item.phone.trim():(item.donorName||'Anonymous');
-const liveDonor=item.phone?donorsList.find(d=>d.phone&&d.phone.trim()===item.phone.trim()):null;
+combinedItems.forEach((item,idx)=>{
+const cleanPhone=normalizePhone(item.phone);
+const key=cleanPhone?`phone_${cleanPhone}`:`name_${(item.donorName||'anonymous').toLowerCase()}_${idx}`;
+const liveDonor=cleanPhone?donorsList.find(d=>normalizePhone(d.phone)===cleanPhone):null;
 const currentName=liveDonor?liveDonor.name:(item.donorName||'Anonymous Donor');
 
 if(!grouped[key]){
@@ -984,7 +1004,8 @@ c.appendChild(el);
 
 async function openPublicDonorHistory(encodedName, phone, group){
 const name = decodeURIComponent(encodedName);
-const liveDonor = phone ? donorsList.find(d => d.phone && d.phone.trim() === phone.trim()) : null;
+const cleanPhone = normalizePhone(phone);
+const liveDonor = cleanPhone ? donorsList.find(d => normalizePhone(d.phone) === cleanPhone) : null;
 const displayName = liveDonor ? liveDonor.name : name;
 const displayGroup = liveDonor ? liveDonor.group : (group || 'Donor');
 
@@ -997,24 +1018,24 @@ const listEl = document.getElementById('pdh-history-list');
 listEl.innerHTML = '<div class="text-center text-xs text-slate-400 py-6">Loading timeline...</div>';
 
 try{
-let snap;
-if(phone){
+let historyRecords = [];
+if(cleanPhone){
+historyRecords = donationHistoryList.filter(h => normalizePhone(h.phone) === cleanPhone);
+if(historyRecords.length===0){
 const q = window.query(window.collection(window.db,"donation_history"), window.where("phone","==",phone));
-snap = await window.getDocs(q);
+const snap = await window.getDocs(q);
+snap.forEach(d => historyRecords.push({ id: d.id, ...d.data() }));
+}
 }else{
 const q = window.query(window.collection(window.db,"donation_history"), window.where("donorName","==",name));
-snap = await window.getDocs(q);
+const snap = await window.getDocs(q);
+snap.forEach(d => historyRecords.push({ id: d.id, ...d.data() }));
 }
 
 listEl.innerHTML = '';
 
-let historyRecords = [];
-snap.forEach(d => {
-historyRecords.push({ id: d.id, ...d.data() });
-});
-
 if(historyRecords.length===0){
-const donorMatch = donorsList.find(d => (phone && d.phone === phone) || (d.name && d.name.toLowerCase() === displayName.toLowerCase()));
+const donorMatch = donorsList.find(d => (cleanPhone && normalizePhone(d.phone) === cleanPhone) || (!cleanPhone && d.name && d.name.toLowerCase() === displayName.toLowerCase()));
 if(donorMatch && donorMatch.lastDonated && donorMatch.lastDonated !== "Recently" && donorMatch.lastDonated !== "N/A"){
 historyRecords.push({
 id: 'profile-last-donated',
@@ -1068,8 +1089,9 @@ filterDonors();
 function handlePastHistoryPhoneSubmit(e){
 e.preventDefault();
 const p=document.getElementById('past-history-phone').value.trim();
+const cleanP=normalizePhone(p);
 if(!p)return;
-const found=donorsList.find(d=>d.phone.trim()===p);
+const found=donorsList.find(d=>d.phone.trim()===p||(cleanP&&normalizePhone(d.phone)===cleanP));
 closeModal('past-history-login-modal');
 if(found){
 currentLoggedInDonor=found;
@@ -1135,8 +1157,9 @@ document.getElementById('reg-history-container').innerHTML='';
 function handleDonorLogin(e){
 e.preventDefault();
 const p=document.getElementById('login-phone').value.trim();
+const cleanP=normalizePhone(p);
 if(!p)return;
-const found=donorsList.find(d=>d.phone.trim()===p);
+const found=donorsList.find(d=>d.phone.trim()===p||(cleanP&&normalizePhone(d.phone)===cleanP));
 closeModal('donor-login-modal');
 if(found){
 currentLoggedInDonor=found;
@@ -1165,19 +1188,31 @@ const listEl=document.getElementById('dh-history-list');
 listEl.innerHTML='<div class="text-center text-xs text-slate-400 py-6">Loading timeline...</div>';
 
 try{
+const targetClean=normalizePhone(currentLoggedInDonor.phone);
 const q=window.query(window.collection(window.db,"donation_history"),window.where("phone","==",currentLoggedInDonor.phone));
 const snap=await window.getDocs(q);
 listEl.innerHTML='';
 
-if(snap.empty){
+let historyRecords=[];
+const seenIds=new Set();
+snap.forEach(d=>{
+seenIds.add(d.id);
+historyRecords.push({id:d.id,...d.data()});
+});
+if(targetClean){
+donationHistoryList.forEach(h=>{
+if(!seenIds.has(h.id)&&normalizePhone(h.phone)===targetClean){
+seenIds.add(h.id);
+historyRecords.push(h);
+}
+});
+}
+
+if(historyRecords.length===0){
 listEl.innerHTML='<div class="text-center text-xs text-slate-400 py-4">No history records logged yet. Add your past donation above!</div>';
 return;
 }
 
-let historyRecords=[];
-snap.forEach(d=>{
-historyRecords.push({id:d.id,...d.data()});
-});
 historyRecords.sort((a,b)=>parseTimestamp(b.date||b.createdAt)-parseTimestamp(a.date||a.createdAt));
 
 historyRecords.forEach(data=>{
@@ -1266,12 +1301,23 @@ lastDonated:document.getElementById('edit-last-date').value||"Recently"
 });
 
 if(donorObj&&donorObj.phone){
+const targetClean=normalizePhone(donorObj.phone);
 const q=window.query(window.collection(window.db,"donation_history"),window.where("phone","==",donorObj.phone.trim()));
 const snap=await window.getDocs(q);
 const updates=[];
+const seenDocIds=new Set();
 snap.forEach(d=>{
+seenDocIds.add(d.id);
 updates.push(window.updateDoc(window.doc(window.db,"donation_history",d.id),{donorName:newName}));
 });
+if(targetClean){
+donationHistoryList.forEach(h=>{
+if(!seenDocIds.has(h.id)&&normalizePhone(h.phone)===targetClean){
+seenDocIds.add(h.id);
+updates.push(window.updateDoc(window.doc(window.db,"donation_history",h.id),{donorName:newName}));
+}
+});
+}
 await Promise.all(updates);
 }
 
