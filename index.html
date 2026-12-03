@@ -76,9 +76,11 @@ body{font-family:'Inter',sans-serif}
 <!-- Emergency Ticker Banner -->
 <div id="emergency-broadcast-ticker" class="hidden bg-red-600 text-white py-2 px-3 shadow-md relative z-30">
 <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2">
-<div class="flex items-center space-x-2">
+<div class="flex items-center space-x-1.5">
 <span class="bg-white text-red-600 font-black px-2 py-0.5 rounded text-[11px] shadow-sm">🚨 EMERGENCY</span>
-<span id="em-count-badge" class="bg-red-800 text-red-100 font-bold px-1.5 py-0.5 rounded text-[11px]">1/1</span>
+<button onclick="prevEmergencySlide()" title="Previous emergency" class="bg-red-800 hover:bg-red-900 text-white font-bold px-1.5 py-0.5 rounded text-[11px] transition">‹</button>
+<span id="em-count-badge" onclick="nextEmergencySlide()" title="Click for next emergency" class="cursor-pointer bg-red-800 text-red-100 font-bold px-1.5 py-0.5 rounded text-[11px]">1/1</span>
+<button onclick="nextEmergencySlide()" title="Next emergency" class="bg-red-800 hover:bg-red-900 text-white font-bold px-1.5 py-0.5 rounded text-[11px] transition">›</button>
 </div>
 <div onclick="showEmergencyDetailsModal()" class="w-full sm:flex-1 cursor-pointer overflow-hidden text-xs sm:text-sm font-semibold marquee-container">
 <div id="em-broadcast-text" class="marquee-content">Loading emergencies...</div>
@@ -783,11 +785,9 @@ sendEmergencyBrowserNotification(req);
 
 emergencyRequests=incoming;
 const ticker=document.getElementById('emergency-broadcast-ticker');
-const countBadge=document.getElementById('em-count-badge');
 if(emergencyRequests.length>0){
 ticker.classList.remove('hidden');
 if(emergencyIndex>=emergencyRequests.length)emergencyIndex=0;
-if(countBadge)countBadge.innerText=`${emergencyIndex+1}/${emergencyRequests.length}`;
 renderCurrentEmergencySlide();
 }else{
 ticker.classList.add('hidden');
@@ -924,11 +924,25 @@ if(dateVal&&timeVal)return `${dateVal} • ${timeVal}`;
 return dateVal||timeVal||'ASAP';
 }
 
+function nextEmergencySlide(){
+if(emergencyRequests.length<=1)return;
+emergencyIndex=(emergencyIndex+1)%emergencyRequests.length;
+renderCurrentEmergencySlide();
+}
+
+function prevEmergencySlide(){
+if(emergencyRequests.length<=1)return;
+emergencyIndex=(emergencyIndex-1+emergencyRequests.length)%emergencyRequests.length;
+renderCurrentEmergencySlide();
+}
+
 function renderCurrentEmergencySlide(){
 if(!emergencyRequests.length)return;
 const req=emergencyRequests[emergencyIndex]||emergencyRequests[0];
 const text=document.getElementById('em-broadcast-text');
 const call=document.getElementById('em-call-btn');
+const countBadge=document.getElementById('em-count-badge');
+if(countBadge)countBadge.innerText=`${emergencyIndex+1}/${emergencyRequests.length}`;
 if(text)text.innerHTML=`🚨 <strong>${req.group||'Blood'}</strong> (${req.bags||1} Bag) for <strong>${req.patient||'Patient'}</strong> at ${req.location||'Jhenaidah'}`;
 if(call)call.href=`tel:${req.phone}`;
 }
@@ -939,6 +953,16 @@ const msg=messagesList[reviewIndex]||messagesList[0];
 const text=document.getElementById('review-broadcast-text');
 if(text)text.innerHTML=`💬 "${msg.message}" &mdash; <strong>${msg.name||'Anonymous'}</strong>`;
 }
+
+setInterval(()=>{
+if(emergencyRequests.length>1){
+nextEmergencySlide();
+}
+if(messagesList.length>1){
+reviewIndex=(reviewIndex+1)%messagesList.length;
+renderCurrentReviewSlide();
+}
+},6000);
 
 function showEmergencyDetailsModal(){
 if(!emergencyRequests.length)return;
